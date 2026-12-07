@@ -1,0 +1,24 @@
+<resources>
+    <string name="app_name">IndoorNav</string>
+    <string name="welcome_subtitle">Smart Indoor Navigation System</string>
+    <string name="select_building">Select Building</string>
+    <string name="find_destination">Find Destination</string>
+    <string name="view_indoor_map">View Indoor Map</string>
+    <string name="current_location">Current Location</string>
+    <string name="navigation_status">Navigation Status</string>
+    <string name="ready_to_navigate">Ready to Navigate</string>
+    <string name="not_navigating">No active navigation route.</string>
+    <string name="admin_dashboard">Admin Dashboard</string>
+    <string name="wifi_data_collection">Wi-Fi Data Collection</string>
+    <string name="demo_mode">Demo Mode (Simulated Data)</string>
+    <string name="demo_mode_desc">Use pre-calibrated demo building &amp; simulated positioning</string>
+    <string name="server_ip_settings">Server IP Settings</string>
+    <string name="download_offline_model">Download Offline Model</string>
+    <string name="offline_model_not_downloaded">Not downloaded</string>
+    <string name="offline_positioning">Positioning Mode: Offline</string>
+    <string name="online_positioning">Positioning Mode: Online</string>
+    <string name="online_prediction_source">Uses the server to predict your location.</string>
+    <string name="offline_prediction_source">Predicts your location on this phone.</string>
+    <string name="download_offline_floor">Download Offline Floor Data</string>
+    <string name="offline_navigation_scan">Update Location (Wi-Fi Scan)</string>
+</resources>

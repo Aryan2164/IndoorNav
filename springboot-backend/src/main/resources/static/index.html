@@ -1,0 +1,1350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IndoorNav — Smart Indoor Navigation & Admin Dashboard</title>
+  <link rel="stylesheet" href="/css/dashboard.css">
+  <link rel="stylesheet" href="/css/fontawesome.min.css">
+  <link rel="stylesheet" href="/css/solid.min.css">
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col font-sans antialiased">
+
+  <!-- TOP HEADER -->
+  <header class="bg-slate-800 border-b border-slate-700 px-6 py-3 flex flex-wrap items-center justify-between gap-3 shadow-md">
+    <div class="flex items-center space-x-3">
+      <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-lg shadow-indigo-500/30">
+        <i class="fa-solid fa-compass text-xl"></i>
+      </div>
+      <div>
+        <h1 class="text-lg font-bold text-white tracking-tight flex items-center gap-2">
+          IndoorNav
+          <span id="mode-badge" class="text-xs bg-emerald-500/20 text-emerald-300 font-semibold px-2.5 py-0.5 rounded-full border border-emerald-500/30">REAL MODE</span>
+        </h1>
+        <p class="text-xs text-slate-400">Wi-Fi Fingerprint Positioning &bull; A* Shortest Path &bull; Admin Console</p>
+      </div>
+    </div>
+
+    <!-- Mode Switch + Auth + Live Health -->
+    <div class="flex flex-wrap items-center gap-3 text-xs">
+      <div class="flex items-center gap-1.5 bg-slate-900 border border-slate-700 rounded-lg p-1">
+        <button onclick="setMode(false)" id="btn-mode-real" class="px-2.5 py-1 rounded font-semibold bg-emerald-600 text-white">Real Mode</button>
+        <button onclick="setMode(true)" id="btn-mode-demo" class="px-2.5 py-1 rounded font-semibold text-slate-400 hover:text-white">Demo Mode</button>
+      </div>
+
+      <button onclick="openAuthModal()" id="btn-auth-status" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 font-medium flex items-center gap-1.5">
+        <i class="fa-solid fa-lock text-amber-400"></i> <span id="auth-label">Admin Login</span>
+      </button>
+
+      <div id="status-backend" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-400">
+        <span class="w-2 h-2 rounded-full bg-slate-500"></span>
+        <span>Backend: <b>Checking...</b></span>
+      </div>
+      <div id="status-ml" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-400">
+        <span class="w-2 h-2 rounded-full bg-slate-500"></span>
+        <span>ML: <b>Checking...</b></span>
+      </div>
+    </div>
+  </header>
+
+  <!-- CONTEXT BAR: BUILDING & FLOOR SELECTOR -->
+  <div class="bg-slate-800/40 border-b border-slate-700/80 px-6 py-2.5 flex flex-wrap items-center gap-4 text-xs">
+    <div class="flex items-center gap-2">
+      <label class="text-slate-400 font-semibold">Building:</label>
+      <select id="select-building" onchange="onBuildingChanged()" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-slate-100 min-w-[200px]"></select>
+    </div>
+    <div class="flex items-center gap-2">
+      <label class="text-slate-400 font-semibold">Floor:</label>
+      <select id="select-floor" onchange="onFloorChanged()" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-slate-100 min-w-[180px]"></select>
+    </div>
+    <div id="floor-dims-label" class="text-slate-400"></div>
+    <button onclick="refreshAllData()" class="ml-auto bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-1.5 rounded-lg flex items-center gap-1.5">
+      <i class="fa-solid fa-rotate"></i> Refresh
+    </button>
+  </div>
+
+  <!-- NAVIGATION TABS -->
+  <nav class="bg-slate-800/60 border-b border-slate-700/80 px-6 flex flex-wrap gap-6 text-sm font-medium">
+    <button onclick="switchTab('nav')" id="tab-btn-nav" class="py-3 px-1 border-b-2 border-indigo-500 text-indigo-400 flex items-center gap-2">
+      <i class="fa-solid fa-map-location-dot"></i> Floor Map & A* Navigation
+    </button>
+    <button onclick="switchTab('wifi')" id="tab-btn-wifi" class="py-3 px-1 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center gap-2">
+      <i class="fa-solid fa-wifi"></i> Positioning Tester
+    </button>
+    <button onclick="switchTab('admin')" id="tab-btn-admin" class="py-3 px-1 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center gap-2">
+      <i class="fa-solid fa-screwdriver-wrench"></i> Building, Graph & ML Admin
+    </button>
+    <button onclick="switchTab('surveys')" id="tab-btn-surveys" class="py-3 px-1 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center gap-2">
+      <i class="fa-solid fa-database"></i> Surveys & Feedback
+    </button>
+  </nav>
+
+  <!-- GLOBAL ALERT BANNER -->
+  <div id="global-alert" class="hidden mx-6 mt-4 px-4 py-2.5 rounded-xl text-xs font-medium border"></div>
+
+  <!-- MAIN CONTAINER -->
+  <main class="flex-1 p-6 flex flex-col">
+
+    <!-- TAB 1: MAP & A* NAVIGATION -->
+    <div id="tab-nav" class="grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1">
+      <div class="lg:col-span-4 flex flex-col space-y-4">
+        <div class="bg-slate-800/90 border border-slate-700 rounded-2xl p-5 shadow-xl space-y-4">
+          <h2 class="text-sm font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between">
+            <span><i class="fa-solid fa-route text-indigo-400 mr-2"></i> Route Planner</span>
+            <span id="nav-building-label" class="text-xs font-normal text-slate-500">No floor selected</span>
+          </h2>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Start Node:</label>
+            <select id="select-start" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Destination Node:</label>
+            <select id="select-dest" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"></select>
+          </div>
+          <div class="flex gap-2">
+            <button onclick="calculateRoute()" class="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-2.5 px-4 rounded-xl text-sm flex items-center justify-center gap-2">
+              <i class="fa-solid fa-diamond-turn-right"></i> Find Shortest Route (A*)
+            </button>
+          </div>
+          <div class="flex items-center justify-between pt-2 border-t border-slate-700/60 text-xs text-slate-400">
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" id="toggle-nodes" checked onchange="drawMap()">
+              <span id="lbl-node-count">Nodes (0)</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" id="toggle-fps" checked onchange="drawMap()">
+              <span id="lbl-rp-count">Reference Points (0)</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="bg-slate-800/90 border border-slate-700 rounded-2xl p-5 shadow-xl flex-1 flex flex-col">
+          <h2 class="text-sm font-bold uppercase tracking-wider text-slate-400 mb-3 flex items-center justify-between">
+            <span><i class="fa-solid fa-signs-post text-indigo-400 mr-2"></i> Navigation Guidance</span>
+            <span id="route-badge" class="hidden text-xs bg-emerald-500/20 text-emerald-300 font-semibold px-2 py-0.5 rounded-full">A* Solved</span>
+          </h2>
+          <div id="route-empty" class="text-center py-8 text-slate-500 text-sm flex-1 flex flex-col items-center justify-center">
+            <i class="fa-solid fa-map-pin text-3xl mb-2 opacity-40"></i>
+            <p>Select start & destination nodes on a configured floor to compute an A* route.</p>
+          </div>
+          <div id="route-content" class="hidden space-y-3 flex-1 flex flex-col">
+            <div class="grid grid-cols-2 gap-3">
+              <div class="bg-slate-900/80 border border-slate-700/80 rounded-xl p-3 text-center">
+                <div class="text-xs text-slate-400">Total Distance</div>
+                <div id="stat-distance" class="text-lg font-bold text-indigo-400">-- m</div>
+              </div>
+              <div class="bg-slate-900/80 border border-slate-700/80 rounded-xl p-3 text-center">
+                <div class="text-xs text-slate-400">Est. Walk Time</div>
+                <div id="stat-time" class="text-lg font-bold text-emerald-400">-- s</div>
+              </div>
+            </div>
+            <div id="steps-list" class="flex-1 overflow-y-auto max-h-56 space-y-2"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="lg:col-span-8 bg-slate-800/90 border border-slate-700 rounded-2xl p-4 shadow-xl flex flex-col">
+        <div class="flex items-center justify-between mb-3 px-2">
+          <span id="canvas-floor-title" class="text-sm font-bold text-white">No Floor Selected</span>
+          <div class="flex items-center gap-3 text-xs text-slate-400">
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-blue-500 inline-block"></span> Position</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span> Destination</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block"></span> Ref Point</span>
+          </div>
+        </div>
+        <div class="relative flex-1 bg-slate-950 rounded-xl border border-slate-700/80 overflow-hidden min-h-[480px]">
+          <canvas id="mapCanvas" class="w-full h-full block cursor-crosshair"></canvas>
+          <div id="canvas-coords-hint" class="absolute bottom-3 left-3 bg-slate-900/90 border border-slate-700 text-[11px] text-slate-300 px-3 py-1.5 rounded-lg pointer-events-none">
+            Click anywhere on the floor plan to inspect meter coordinates (for placing rooms, nodes, or reference points).
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: WI-FI POSITIONING TESTER -->
+    <div id="tab-wifi" class="hidden flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div class="lg:col-span-6 bg-slate-800/90 border border-slate-700 rounded-2xl p-6 shadow-xl space-y-4">
+        <h2 class="text-base font-bold text-white"><i class="fa-solid fa-satellite-dish text-indigo-400 mr-2"></i>Wi-Fi Scan Payload Tester</h2>
+        <p class="text-xs text-slate-400">Sends a JSON scan list to <code>POST /api/position/predict</code> for the currently selected floor. No fake results are substituted on failure.</p>
+        <textarea id="wifi-json-input" rows="10" class="w-full bg-slate-900 border border-slate-700 rounded-xl p-3 font-mono text-xs text-slate-200">[
+  {"bssid": "00:11:22:33:44:01", "rssi": -45, "frequencyMhz": 2412},
+  {"bssid": "00:11:22:33:44:02", "rssi": -62, "frequencyMhz": 2437},
+  {"bssid": "00:11:22:33:44:03", "rssi": -75, "frequencyMhz": 5180}
+]</textarea>
+        <button onclick="predictLivePosition()" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-2.5 px-4 rounded-xl text-sm">
+          <i class="fa-solid fa-crosshairs mr-1"></i> Predict Position via Spring Boot
+        </button>
+      </div>
+      <div class="lg:col-span-6 bg-slate-800/90 border border-slate-700 rounded-2xl p-6 shadow-xl space-y-4">
+        <h2 class="text-base font-bold text-white"><i class="fa-solid fa-microchip text-emerald-400 mr-2"></i>Prediction Response</h2>
+        <div id="ml-predict-status" class="text-xs text-slate-400">Waiting for prediction request...</div>
+        <div class="grid grid-cols-2 gap-3">
+          <div class="bg-slate-900/80 border border-slate-700 rounded-xl p-3 text-center">
+            <div class="text-xs text-slate-400">Estimated Coordinates</div>
+            <div id="res-coords" class="text-base font-bold text-emerald-400 mt-0.5">--</div>
+          </div>
+          <div class="bg-slate-900/80 border border-slate-700 rounded-xl p-3 text-center">
+            <div class="text-xs text-slate-400">Heuristic Confidence</div>
+            <div id="res-conf" class="text-base font-bold text-indigo-400 mt-0.5">--</div>
+          </div>
+        </div>
+        <div id="res-neighbors" class="bg-slate-900/80 border border-slate-700 rounded-xl p-3 text-xs font-mono text-slate-300 space-y-1">
+          No neighbors yet.
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3: ADMIN CONFIGURATION & ML TRAINING -->
+    <div id="tab-admin" class="hidden flex-1 space-y-6">
+      <!-- Real-Time Analytics Cards -->
+      <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div class="bg-slate-800/90 border border-slate-700 rounded-2xl p-4">
+          <div class="text-xs text-slate-400">Active Floor</div>
+          <div id="stat-floor-name" class="text-base font-bold text-white mt-1">--</div>
+          <div id="stat-floor-dims" class="text-xs text-indigo-400 mt-0.5">--</div>
+        </div>
+        <div class="bg-slate-800/90 border border-slate-700 rounded-2xl p-4">
+          <div class="text-xs text-slate-400">Fingerprint Stats</div>
+          <div id="stat-fp-points" class="text-base font-bold text-white mt-1">--</div>
+          <div id="stat-fp-readings" class="text-xs text-emerald-400 mt-0.5">--</div>
+        </div>
+        <div class="bg-slate-800/90 border border-slate-700 rounded-2xl p-4">
+          <div class="text-xs text-slate-400">Navigation Graph</div>
+          <div id="stat-graph-counts" class="text-base font-bold text-white mt-1">--</div>
+          <div class="text-xs text-indigo-400 mt-0.5">Live DB Graph</div>
+        </div>
+        <div class="bg-slate-800/90 border border-slate-700 rounded-2xl p-4">
+          <div class="text-xs text-slate-400">ML Model Status</div>
+          <div id="stat-ml-status" class="text-base font-bold text-white mt-1">--</div>
+          <div id="stat-ml-error" class="text-xs text-emerald-400 mt-0.5">--</div>
+        </div>
+      </div>
+
+      <!-- ML Metrics & Authorized Training -->
+      <div class="bg-slate-800/90 border border-slate-700 rounded-2xl p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h3 class="text-sm font-bold text-white"><i class="fa-solid fa-brain text-indigo-400 mr-2"></i>ML Model Evaluation & Training (via Authorized Spring Boot API)</h3>
+          <div class="flex flex-wrap items-center gap-3">
+            <label class="text-xs text-slate-400" for="train-k">K neighbors</label>
+            <select id="train-k" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+              <option value="1">1</option>
+              <option value="3" selected>3</option>
+              <option value="5">5</option>
+              <option value="7">7</option>
+              <option value="9">9</option>
+            </select>
+            <button onclick="retrainModel()" id="btn-retrain" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold py-2 px-4 rounded-xl flex items-center gap-1.5">
+              <i class="fa-solid fa-arrows-rotate"></i> Train Model (Active Mode)
+            </button>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-3 text-center">
+          <div class="bg-slate-900/80 p-3 rounded-xl border border-slate-700">
+            <div class="text-xs text-slate-400">Accuracy</div>
+            <div id="metric-acc" class="text-xl font-bold text-white mt-1">--</div>
+          </div>
+          <div class="bg-slate-900/80 p-3 rounded-xl border border-slate-700">
+            <div class="text-xs text-slate-400">Mean Error</div>
+            <div id="metric-mean" class="text-xl font-bold text-emerald-400 mt-1">--</div>
+          </div>
+          <div class="bg-slate-900/80 p-3 rounded-xl border border-slate-700">
+            <div class="text-xs text-slate-400">Median (P50)</div>
+            <div id="metric-median" class="text-xl font-bold text-indigo-400 mt-1">--</div>
+          </div>
+          <div class="bg-slate-900/80 p-3 rounded-xl border border-slate-700">
+            <div class="text-xs text-slate-400">P90 Error</div>
+            <div id="metric-p90" class="text-xl font-bold text-amber-400 mt-1">--</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap gap-2 items-center text-xs">
+        <label for="model-versions" class="text-slate-300">Saved model</label>
+        <select id="model-versions" class="bg-slate-900 border border-slate-700 p-2 rounded"></select>
+        <button onclick="restoreModel()" class="bg-slate-700 text-white px-3 py-2 rounded">Activate selected version</button>
+      </div>
+
+      <!-- Building / Floor / Room / Reference Point / Graph Creation Forms -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Create Building & Floor -->
+        <div class="bg-slate-800/90 border border-slate-700 rounded-2xl p-5 space-y-4">
+          <h3 class="text-sm font-bold text-white">1. Buildings & Floors</h3>
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <input id="new-bld-name" placeholder="Building Name" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white">
+            <input id="new-bld-addr" placeholder="Address / Block" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white">
+            <button onclick="createBuilding()" class="col-span-2 bg-emerald-600 hover:bg-emerald-500 text-white py-2 rounded-lg font-semibold">+ Create Building</button>
+          </div>
+          <hr class="border-slate-700">
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <input id="new-flr-num" type="number" placeholder="Floor # (e.g. 1)" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white">
+            <input id="new-flr-name" placeholder="Floor Name" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white">
+            <input id="new-flr-w" type="number" step="0.1" placeholder="Width (m)" value="60" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white">
+            <input id="new-flr-h" type="number" step="0.1" placeholder="Height (m)" value="40" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white">
+            <button onclick="createFloor()" class="bg-indigo-600 hover:bg-indigo-500 text-white py-2 rounded-lg font-semibold">+ Add Floor to Building</button>
+            <button onclick="updateFloorDims()" class="bg-slate-700 hover:bg-slate-600 text-white py-2 rounded-lg font-semibold">Update Selected Floor Dims</button>
+          </div>
+        </div>
+
+        <!-- Create Room & Reference Point -->
+        <div class="bg-slate-800/90 border border-slate-700 rounded-2xl p-5 space-y-4">
+          <h3 class="text-sm font-bold text-white">2. Rooms & Reference Points (Selected Floor)</h3>
+          <div class="grid grid-cols-3 gap-2 text-xs">
+            <input id="new-rm-num" placeholder="Room # (e.g. 101)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white">
+            <input id="new-rm-name" placeholder="Room Name" class="col-span-2 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white">
+            <input id="new-rm-cx" type="number" step="0.1" placeholder="Center X" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white">
+            <input id="new-rm-cy" type="number" step="0.1" placeholder="Center Y" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white">
+            <select id="new-rm-type" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-2 text-white">
+              <option>CLASSROOM</option><option>LAB</option><option>OFFICE</option><option>ENTRANCE</option><option>RECEPTION</option><option>STAIRS</option><option>RESTROOM</option>
+            </select>
+            <input id="new-rm-w" type="number" step="0.1" placeholder="Width (m)" class="bg-slate-900 border border-slate-700 rounded-lg p-2 text-white">
+            <input id="new-rm-h" type="number" step="0.1" placeholder="Height (m)" class="bg-slate-900 border border-slate-700 rounded-lg p-2 text-white">
+            <input id="new-rm-dx" type="number" step="0.1" placeholder="Entrance X" class="bg-slate-900 border border-slate-700 rounded-lg p-2 text-white">
+            <input id="new-rm-dy" type="number" step="0.1" placeholder="Entrance Y" class="bg-slate-900 border border-slate-700 rounded-lg p-2 text-white">
+            <button onclick="createRoom()" class="col-span-3 bg-indigo-600 hover:bg-indigo-500 text-white py-2 rounded-lg font-semibold">+ Create Room</button>
+          </div>
+          <hr class="border-slate-700">
+          <div class="grid grid-cols-3 gap-2 text-xs">
+            <input id="new-rp-code" placeholder="Point Code (e.g. P1)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white">
+            <input id="new-rp-x" type="number" step="0.1" placeholder="X (m)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white">
+            <input id="new-rp-y" type="number" step="0.1" placeholder="Y (m)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white">
+            <button onclick="createRefPoint()" class="col-span-3 bg-emerald-600 hover:bg-emerald-500 text-white py-2 rounded-lg font-semibold">+ Add Reference Point</button>
+          </div>
+        </div>
+
+        <!-- Navigation Nodes & Edges -->
+        <div class="bg-slate-800/90 border border-slate-700 rounded-2xl p-5 space-y-4 lg:col-span-2">
+          <h3 class="text-sm font-bold text-white">3. Navigation Graph (Nodes & Edges)</h3>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <div class="grid grid-cols-2 gap-2">
+              <input id="new-node-code" placeholder="Node Code (e.g. N1)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white">
+              <select id="new-node-type" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-2 text-white">
+                <option>CORRIDOR</option><option>ROOM_DOOR</option><option>ENTRANCE</option><option>STAIRS</option><option>ELEVATOR</option>
+              </select>
+              <input id="new-node-x" type="number" step="0.1" placeholder="X (m)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white">
+              <input id="new-node-y" type="number" step="0.1" placeholder="Y (m)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white">
+              <input id="new-node-label" placeholder="Label" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white">
+              <select id="new-node-room" aria-label="Associated room entrance" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white"></select>
+              <button onclick="createNode()" class="col-span-2 bg-indigo-600 hover:bg-indigo-500 text-white py-2 rounded-lg font-semibold">+ Add Navigation Node</button>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <select id="new-edge-src" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-2 text-white"></select>
+              <select id="new-edge-tgt" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-2 text-white"></select>
+              <input id="new-edge-dist" type="number" step="0.1" placeholder="Distance (m)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white">
+              <label class="flex items-center gap-2 text-slate-300 px-2"><input type="checkbox" id="new-edge-acc" checked> Accessible</label>
+              <button onclick="createEdge()" class="col-span-2 bg-emerald-600 hover:bg-emerald-500 text-white py-2 rounded-lg font-semibold">+ Connect Nodes (Edge)</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <form id="record-editor" class="mt-5 bg-slate-800/90 border border-slate-700 rounded-2xl p-5 space-y-3" onsubmit="saveRecord(event)">
+        <h3 class="text-sm font-bold text-white">Edit floor plan records</h3>
+        <div class="flex flex-wrap gap-2 text-sm">
+          <label>Type <select id="edit-kind" class="bg-slate-900 border border-slate-700 p-2" onchange="renderRecordEditor()">
+            <option value="building">Building</option><option value="floor">Floor</option>
+            <option value="room">Room</option><option value="point">Reference point</option>
+            <option value="node">Navigation node</option><option value="edge">Navigation edge</option>
+          </select></label>
+          <label>Record <select id="edit-record" class="bg-slate-900 border border-slate-700 p-2" onchange="renderRecordFields()"></select></label>
+        </div>
+        <div id="edit-fields" class="grid grid-cols-2 md:grid-cols-3 gap-2 text-sm"></div>
+        <button id="edit-save" type="submit" class="bg-indigo-600 text-white px-3 py-2 rounded">Save changes</button>
+        <button id="edit-delete" type="button" class="bg-rose-700 text-white px-3 py-2 rounded" onclick="deleteRecord()">Delete selected record</button>
+      </form>
+    </div>
+
+    <!-- TAB 4: SURVEYS & FEEDBACK REVIEW -->
+    <div id="tab-surveys" class="hidden flex-1 grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="bg-slate-800/90 border border-slate-700 rounded-2xl p-5 space-y-3">
+        <h3 class="text-sm font-bold text-white"><i class="fa-solid fa-wifi text-emerald-400 mr-2"></i>Fingerprint Collection Sessions (Admin Verify/Reject)</h3>
+        <div id="sessions-list" class="space-y-2 text-xs text-slate-300 max-h-[420px] overflow-y-auto">Login as ADMIN to view/verify sessions.</div>
+      </div>
+      <div class="bg-slate-800/90 border border-slate-700 rounded-2xl p-5 space-y-3">
+        <h3 class="text-sm font-bold text-white"><i class="fa-solid fa-comments text-amber-400 mr-2"></i>Pending Location Feedback (Admin Review)</h3>
+        <div id="feedback-list" class="space-y-2 text-xs text-slate-300 max-h-[420px] overflow-y-auto">Login as ADMIN to review feedback.</div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- AUTH MODAL -->
+  <div id="auth-modal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
+    <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 w-full max-w-sm space-y-4">
+      <h3 class="text-base font-bold text-white">Backend Authentication (Basic Auth)</h3>
+      <p class="text-xs text-slate-400">Sign in with your Spring Boot database user (ADMIN or SURVEYOR) to unlock management and training operations.</p>
+      <input id="auth-user" placeholder="Username" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+      <input id="auth-pass" type="password" placeholder="Password" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+      <div class="flex gap-2">
+        <button onclick="login()" class="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white py-2 rounded-lg text-sm font-semibold">Sign In</button>
+        <button onclick="logout()" class="bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-2 rounded-lg text-sm">Clear</button>
+        <button onclick="closeAuthModal()" class="bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-2 rounded-lg text-sm">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const BACKEND_URL = /^https?:$/.test(window.location.protocol) ? window.location.origin : "http://127.0.0.1:8080";
+
+    let isDemoMode = false;
+    let floorRevision = 0;
+    let buildingRevision = 0;
+    let buildingListRevision = 0;
+    let authHeader = sessionStorage.getItem("indoornav_auth") || "";
+    let authUsername = sessionStorage.getItem("indoornav_user") || "";
+
+    let buildings = [];
+    let floors = [];
+    let currentFloor = null;
+    let rooms = [];
+    let refPoints = [];
+    let graphNodes = [];
+    let graphEdges = [];
+    let currentPath = [];
+    let currentUserPos = null;
+    let currentDestPos = null;
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return "";
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function showAlert(msg, type = "info") {
+      const el = document.getElementById("global-alert");
+      const styles = {
+        error: "bg-rose-950/70 border-rose-500/50 text-rose-200",
+        success: "bg-emerald-950/70 border-emerald-500/50 text-emerald-200",
+        info: "bg-indigo-950/70 border-indigo-500/50 text-indigo-200"
+      };
+      el.className = `mx-6 mt-4 px-4 py-2.5 rounded-xl text-xs font-medium border ${styles[type] || styles.info}`;
+      el.textContent = msg;
+      el.classList.remove("hidden");
+    }
+
+    function hideAlert() {
+      document.getElementById("global-alert").classList.add("hidden");
+    }
+
+    async function apiFetch(path, opts = {}) {
+      const headers = { "Content-Type": "application/json", "Accept": "application/json",
+        "X-Requested-With": "XMLHttpRequest", ...(opts.headers || {}) };
+      if (authHeader) headers["Authorization"] = authHeader;
+      const res = await fetch(`${BACKEND_URL}${path}`, { ...opts, headers });
+      if (!res.ok) {
+        let errText = `HTTP ${res.status}`;
+        try {
+          const j = await res.json();
+          errText = j.fieldErrors ? Object.values(j.fieldErrors).join(" ") : (j.message || j.error || errText);
+        } catch {}
+        throw new Error(errText);
+      }
+      if (res.status === 204) return null;
+      return res.json();
+    }
+
+    function updateMode(demo) {
+      isDemoMode = demo;
+      const badge = document.getElementById("mode-badge");
+      const btnReal = document.getElementById("btn-mode-real");
+      const btnDemo = document.getElementById("btn-mode-demo");
+      if (demo) {
+        badge.textContent = "DEMO MODE";
+        badge.className = "text-xs bg-amber-500/20 text-amber-300 font-semibold px-2.5 py-0.5 rounded-full border border-amber-500/30";
+        btnDemo.className = "px-2.5 py-1 rounded font-semibold bg-amber-600 text-white";
+        btnReal.className = "px-2.5 py-1 rounded font-semibold text-slate-400 hover:text-white";
+      } else {
+        badge.textContent = "REAL MODE";
+        badge.className = "text-xs bg-emerald-500/20 text-emerald-300 font-semibold px-2.5 py-0.5 rounded-full border border-emerald-500/30";
+        btnReal.className = "px-2.5 py-1 rounded font-semibold bg-emerald-600 text-white";
+        btnDemo.className = "px-2.5 py-1 rounded font-semibold text-slate-400 hover:text-white";
+      }
+      currentPath = [];
+      currentUserPos = null;
+      currentDestPos = null;
+    }
+
+    function setMode(demo) {
+      if (demo === isDemoMode) return;
+      updateMode(demo);
+      buildingListRevision++;
+      buildingRevision++;
+      buildings = [];
+      floors = [];
+      document.getElementById("select-building").replaceChildren();
+      document.getElementById("select-floor").replaceChildren();
+      clearFloorState();
+      refreshAllData();
+    }
+
+    function switchTab(tabId) {
+      ["nav", "wifi", "admin", "surveys"].forEach(t => {
+        document.getElementById("tab-" + t).classList.toggle("hidden", t !== tabId);
+        document.getElementById("tab-btn-" + t).className = t === tabId
+          ? "py-3 px-1 border-b-2 border-indigo-500 text-indigo-400 flex items-center gap-2"
+          : "py-3 px-1 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center gap-2";
+      });
+      if (tabId === "nav") setTimeout(resizeCanvas, 50);
+    }
+
+    function openAuthModal() { document.getElementById("auth-modal").classList.remove("hidden"); }
+    function closeAuthModal() { document.getElementById("auth-modal").classList.add("hidden"); }
+
+    async function login() {
+      const u = document.getElementById("auth-user").value.trim();
+      const p = document.getElementById("auth-pass").value;
+      try {
+        const candidate = "Basic " + btoa(`${u}:${p}`);
+        const res = await fetch(`${BACKEND_URL}/api/auth/me`, { headers: { Authorization: candidate, "X-Requested-With": "XMLHttpRequest" } });
+        if (!res.ok) throw new Error("Invalid credentials");
+        const data = await res.json();
+        authHeader = candidate;
+        authUsername = `${data.username} (${(data.roles || []).join(",")})`;
+        sessionStorage.setItem("indoornav_auth", authHeader);
+        sessionStorage.setItem("indoornav_user", authUsername);
+        document.getElementById("auth-label").textContent = authUsername;
+        document.getElementById("auth-pass").value = "";
+        closeAuthModal();
+        showAlert(`Signed in as ${authUsername}`, "success");
+        loadAdminExtras();
+      } catch (e) {
+        showAlert("Login failed: " + e.message, "error");
+      }
+    }
+
+    function logout() {
+      authHeader = "";
+      authUsername = "";
+      sessionStorage.removeItem("indoornav_auth");
+      sessionStorage.removeItem("indoornav_user");
+      document.getElementById("auth-label").textContent = "Admin Login";
+      closeAuthModal();
+      clearReview();
+    }
+
+    async function refreshAllData() {
+      hideAlert();
+      await checkHealth();
+      await loadBuildings();
+    }
+
+    async function checkHealth() {
+      const be = document.getElementById("status-backend");
+      const ml = document.getElementById("status-ml");
+      try {
+        await apiFetch(`/api/buildings?isDemo=${isDemoMode}`);
+        be.className = "flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-950/60 border border-emerald-500/40 text-emerald-300";
+        be.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span><span>Backend: <b>UP</b></span>`;
+      } catch {
+        be.className = "flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-950/60 border border-rose-500/40 text-rose-300";
+        be.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-400"></span><span>Backend: <b>OFFLINE</b></span>`;
+      }
+
+      try {
+        const floor = currentFloor;
+        const status = await apiFetch("/api/ml/status" + (floor ? "?floorId=" + floor.id : ""));
+        if (floor !== currentFloor) return;
+        const loaded = Boolean(status.model_loaded);
+        document.getElementById("stat-ml-status").textContent = loaded ? `KNN (k=${status.k_neighbors})` : "Uninitialized";
+        ml.className = loaded
+          ? "flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-950/60 border border-indigo-500/40 text-indigo-300"
+          : "flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-950/60 border border-amber-500/40 text-amber-300";
+        ml.innerHTML = `<span class="w-2 h-2 rounded-full ${loaded ? 'bg-indigo-400' : 'bg-amber-400'}"></span><span>ML: <b>${loaded ? 'READY' : 'NO MODEL'}</b></span>`;
+      } catch {
+        document.getElementById("stat-ml-status").textContent = "Unavailable";
+      }
+
+      try {
+        const floor = currentFloor;
+        if (!floor) throw new Error("Select a floor.");
+        const m = await apiFetch("/api/ml/metrics?floorId=" + floor.id);
+        if (floor !== currentFloor) return;
+        document.getElementById("metric-acc").textContent = m.accuracy != null ? `${(m.accuracy * 100).toFixed(1)}%` : "--";
+        document.getElementById("metric-mean").textContent = m.mean_error_meters != null ? `${m.mean_error_meters.toFixed(2)} m` : "--";
+        document.getElementById("metric-median").textContent = m.median_error_meters != null ? `${m.median_error_meters.toFixed(2)} m` : "--";
+        document.getElementById("metric-p90").textContent = m.p90_error_meters != null ? `${m.p90_error_meters.toFixed(2)} m` : "--";
+        document.getElementById("stat-ml-error").textContent = m.mean_error_meters != null ? `Mean Error: ${m.mean_error_meters.toFixed(2)}m` : "--";
+      } catch {
+        ["metric-acc", "metric-mean", "metric-median", "metric-p90"].forEach(id => document.getElementById(id).textContent = "--");
+        document.getElementById("stat-ml-error").textContent = "No evaluation metrics yet";
+      }
+    }
+
+    async function loadBuildings(selectInitialMode = false) {
+      const sel = document.getElementById("select-building");
+      const revision = ++buildingListRevision;
+      const selected = sel.value;
+      try {
+        const result = await apiFetch(`/api/buildings?isDemo=${isDemoMode}`);
+        if (revision !== buildingListRevision) return;
+        buildings = result;
+        if (selectInitialMode && !isDemoMode && buildings.length === 0) {
+          const demoBuildings = await apiFetch("/api/buildings?isDemo=true");
+          if (revision !== buildingListRevision) return;
+          if (demoBuildings.length > 0) {
+            updateMode(true);
+            buildings = demoBuildings;
+          }
+        }
+        sel.innerHTML = "";
+        if (buildings.length === 0) {
+          sel.innerHTML = `<option value="">No ${isDemoMode ? 'demo' : 'real'} buildings configured</option>`;
+          floors = [];
+          document.getElementById("select-floor").replaceChildren();
+          clearFloorState();
+          return;
+        }
+        buildings.forEach(b => {
+          const opt = document.createElement("option");
+          opt.value = b.id;
+          opt.textContent = b.name;
+          sel.appendChild(opt);
+        });
+        if (buildings.some(building => String(building.id) === selected)) sel.value = selected;
+        await onBuildingChanged();
+      } catch (e) {
+        if (revision !== buildingListRevision) return;
+        buildings = [];
+        sel.replaceChildren();
+        showAlert("Failed to load buildings: " + e.message, "error");
+        clearFloorState();
+      }
+    }
+
+    async function onBuildingChanged() {
+      const bId = document.getElementById("select-building").value;
+      const sel = document.getElementById("select-floor");
+      const revision = ++buildingRevision;
+      const selected = sel.value;
+      sel.replaceChildren();
+      floors = [];
+      clearFloorState();
+      if (!bId) { clearFloorState(); return; }
+      try {
+        const loaded = await apiFetch(`/api/buildings/${bId}/floors?isDemo=${isDemoMode}`);
+        if (revision !== buildingRevision) return;
+        floors = loaded;
+        if (floors.length === 0) {
+          sel.innerHTML = `<option value="">No floors configured</option>`;
+          clearFloorState();
+          return;
+        }
+        floors.forEach(f => {
+          const opt = document.createElement("option");
+          opt.value = f.id;
+          opt.textContent = `Floor ${f.floorNumber}: ${f.floorName}`;
+          sel.appendChild(opt);
+        });
+        if (floors.some(floor => String(floor.id) === selected)) sel.value = selected;
+        await onFloorChanged();
+      } catch (e) {
+        if (revision !== buildingRevision) return;
+        showAlert("Failed to load floors: " + e.message, "error");
+        clearFloorState();
+      }
+    }
+
+    function clearFloorState() {
+      floorRevision++;
+      currentFloor = null;
+      clearPositionAndRoute();
+      clearReview();
+      rooms = [];
+      refPoints = [];
+      graphNodes = [];
+      graphEdges = [];
+      currentPath = [];
+      document.getElementById("floor-dims-label").textContent = "";
+      document.getElementById("canvas-floor-title").textContent = "No Floor Selected";
+      document.getElementById("nav-building-label").textContent = "No floor";
+      ["stat-floor-name", "stat-floor-dims", "stat-graph-counts", "stat-fp-points",
+       "stat-ml-status", "metric-acc", "metric-mean", "metric-median", "metric-p90"].forEach(id => {
+        document.getElementById(id).textContent = "--";
+      });
+      document.getElementById("status-ml").textContent = "ML: No floor";
+      updateDropdowns();
+      drawMap();
+    }
+
+    function clearPositionAndRoute() {
+      currentUserPos = null;
+      currentDestPos = null;
+      currentPath = [];
+      document.getElementById("route-empty").classList.remove("hidden");
+      document.getElementById("route-content").classList.add("hidden");
+      document.getElementById("route-badge").classList.add("hidden");
+      ["res-coords", "res-conf", "stat-distance", "stat-time"].forEach(id => {
+        document.getElementById(id).textContent = "--";
+      });
+      document.getElementById("res-neighbors").replaceChildren();
+      document.getElementById("ml-predict-status").textContent = "";
+    }
+
+    function clearReview() {
+      document.getElementById("stat-fp-readings").textContent = "--";
+      document.getElementById("sessions-list").textContent = "No sessions loaded.";
+      document.getElementById("feedback-list").textContent = "No feedback loaded.";
+      document.getElementById("model-versions").replaceChildren();
+    }
+
+    async function onFloorChanged() {
+      const revision = ++floorRevision;
+      clearPositionAndRoute();
+      clearReview();
+      rooms = []; refPoints = []; graphNodes = []; graphEdges = [];
+      updateDropdowns();
+      drawMap();
+      const fId = document.getElementById("select-floor").value;
+      currentFloor = floors.find(f => String(f.id) === String(fId)) || null;
+      if (!currentFloor) { clearFloorState(); return; }
+
+      document.getElementById("floor-dims-label").textContent = `${currentFloor.widthMeters}m × ${currentFloor.heightMeters}m`;
+      document.getElementById("canvas-floor-title").textContent = `${currentFloor.floorName} (${currentFloor.widthMeters}m × ${currentFloor.heightMeters}m)`;
+      document.getElementById("nav-building-label").textContent = currentFloor.floorName;
+      document.getElementById("stat-floor-name").textContent = currentFloor.floorName;
+      document.getElementById("stat-floor-dims").textContent = `${currentFloor.widthMeters}m × ${currentFloor.heightMeters}m`;
+
+      currentPath = [];
+      try {
+        const [rData, rpData, gData] = await Promise.all([
+          apiFetch(`/api/rooms/floor/${fId}?isDemo=${isDemoMode}`),
+          apiFetch(`/api/reference-points/floor/${fId}?isDemo=${isDemoMode}&includeInactive=true`),
+          apiFetch(`/api/navigation/graph/${fId}`)
+        ]);
+        if (revision !== floorRevision) return;
+        if (gData?.componentCount > 1) {
+          showAlert("The floor graph has " + gData.componentCount + " disconnected sections.", "info");
+        }
+        rooms = rData || [];
+        refPoints = rpData || [];
+        graphNodes = (gData && gData.nodes) || [];
+        graphEdges = (gData && gData.edges) || [];
+      } catch (e) {
+        if (revision !== floorRevision) return;
+        showAlert("Failed loading floor data: " + e.message, "error");
+        rooms = []; refPoints = []; graphNodes = []; graphEdges = [];
+      }
+
+      document.getElementById("lbl-node-count").textContent = `Nodes (${graphNodes.length})`;
+      document.getElementById("lbl-rp-count").textContent = `Reference Points (${refPoints.length})`;
+      document.getElementById("stat-graph-counts").textContent = `${graphNodes.length} Nodes • ${graphEdges.length} Edges`;
+      document.getElementById("stat-fp-points").textContent = `${refPoints.length} Reference Points`;
+
+      updateDropdowns();
+      drawMap();
+      loadAdminExtras();
+      checkHealth();
+    }
+
+    function updateDropdowns() {
+      ["select-start", "select-dest", "new-edge-src", "new-edge-tgt"].forEach(id => {
+        const el = document.getElementById(id);
+        el.innerHTML = "";
+        graphNodes.forEach(n => {
+          const opt = document.createElement("option");
+          opt.value = n.id;
+          opt.textContent = `${n.nodeCode} - ${n.label || n.nodeType}`;
+          el.appendChild(opt);
+        });
+      });
+      populateOptions(document.getElementById("new-node-room"), rooms, r => r.roomNumber + " ? " + r.roomName, "No room");
+      renderRecordEditor();
+      if (graphNodes.length > 1) document.getElementById("select-dest").selectedIndex = 1;
+    }
+
+    async function loadAdminExtras() {
+      clearReview();
+      if (!authHeader || !currentFloor) return;
+      const floor = currentFloor;
+      const auth = authHeader;
+      const current = () => floor === currentFloor && auth === authHeader;
+      loadModelVersions(floor, auth);
+      try {
+        const stats = await apiFetch(`/api/fingerprints/stats?floorId=${floor.id}&isDemo=${isDemoMode}`);
+        if (!current()) return;
+        document.getElementById("stat-fp-readings").textContent = `${stats.verifiedReadings}/${stats.totalReadings} verified (${stats.sessionsCount} sessions)`;
+      } catch {}
+
+      try {
+        const sessions = await apiFetch(`/api/fingerprints/sessions?floorId=${floor.id}&isDemo=${isDemoMode}`);
+        if (!current()) return;
+        const el = document.getElementById("sessions-list");
+        if (!sessions.length) { el.textContent = "No sessions on this floor."; }
+        else {
+          el.innerHTML = sessions.map(s => `
+            <div class="bg-slate-900/80 border border-slate-700 rounded-lg p-3 flex items-center justify-between gap-2">
+              <div>
+                <div class="font-semibold text-white">Session #${Number(s.id)} • ${escapeHtml(s.status)}</div>
+                <div class="text-slate-400">${Number(s.sampleCount)} scans • ${escapeHtml(s.collectorName)} (${escapeHtml(s.deviceModel)})</div>
+              </div>
+              <div class="flex gap-1.5">
+                <button onclick="verifySession(${Number(s.id)})" class="bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1 rounded">Verify</button>
+                <button onclick="rejectSession(${Number(s.id)})" class="bg-rose-600 hover:bg-rose-500 text-white px-2.5 py-1 rounded">Reject</button>
+              </div>
+            </div>
+          `).join("");
+        }
+      } catch {}
+
+      try {
+        const feedback = await apiFetch("/api/position/feedback/pending?floorId=" + floor.id);
+        if (!current()) return;
+        const fbs = feedback.filter(entry => entry.floorId === floor.id);
+        const el = document.getElementById("feedback-list");
+        if (!fbs.length) { el.textContent = "No pending feedback."; }
+        else {
+          el.innerHTML = fbs.map(f => `
+            <div class="bg-slate-900/80 border border-slate-700 rounded-lg p-3 flex items-center justify-between gap-2">
+              <div>
+                <div class="font-semibold text-white">Floor ${Number(f.floorId)} • Error: ${(f.errorDistanceMeters == null ? "?" : Number(f.errorDistanceMeters).toFixed(2))}m</div>
+                <div class="text-slate-400">Pred (${f.predictedX.toFixed(1)}, ${f.predictedY.toFixed(1)}) → Actual (${f.actualX.toFixed(1)}, ${f.actualY.toFixed(1)})</div>
+                <div class="text-slate-500">${escapeHtml(f.userComment || "")}</div>
+              </div>
+              <div class="flex gap-1.5">
+                <button onclick="reviewFeedback(${Number(f.id)}, 'approve')" class="bg-emerald-600 text-white px-2.5 py-1 rounded">Approve</button>
+                <button onclick="reviewFeedback(${Number(f.id)}, 'reject')" class="bg-rose-600 text-white px-2.5 py-1 rounded">Reject</button>
+              </div>
+            </div>
+          `).join("");
+        }
+      } catch {}
+    }
+
+    async function calculateRoute() {
+      if (!currentFloor) { showAlert("Select a floor first.", "error"); return; }
+      const floor = currentFloor;
+      clearPositionAndRoute();
+      drawMap();
+      const startId = document.getElementById("select-start").value;
+      const destId = document.getElementById("select-dest").value;
+      if (!startId || !destId) { showAlert("No navigation nodes configured on this floor.", "error"); return; }
+
+      try {
+        const data = await apiFetch("/api/navigation/route", {
+          method: "POST",
+          body: JSON.stringify({ floorId: floor.id, startNodeId: Number(startId), destinationNodeId: Number(destId) })
+        });
+        if (floor !== currentFloor) return;
+        if (!data.pathFound) throw new Error(data.message || "No connected route.");
+        currentPath = (data.pathNodes || []).map(n => ({ x: n.x, y: n.y }));
+        if (currentPath.length) {
+          currentDestPos = currentPath[currentPath.length - 1];
+        }
+        drawMap();
+        document.getElementById("route-empty").classList.add("hidden");
+        document.getElementById("route-content").classList.remove("hidden");
+        document.getElementById("route-badge").classList.remove("hidden");
+        document.getElementById("stat-distance").textContent = `${(data.totalDistanceMeters || 0).toFixed(1)} m`;
+        document.getElementById("stat-time").textContent = `${data.estimatedWalkSeconds || 0} s`;
+        const stepsList = document.getElementById("steps-list");
+        stepsList.innerHTML = (data.turnByTurnInstructions || []).map(step =>
+          `<div class="text-xs text-slate-300 bg-slate-900/60 p-2.5 rounded-lg border border-slate-700/50">${escapeHtml(step)}</div>`
+        ).join("");
+      } catch (e) {
+        if (floor !== currentFloor) return;
+        clearPositionAndRoute();
+        drawMap();
+        showAlert("Route failed: " + e.message, "error");
+      }
+    }
+
+    async function predictLivePosition() {
+      if (!currentFloor) { showAlert("Select a floor first.", "error"); return; }
+      const floor = currentFloor;
+      currentUserPos = null;
+      drawMap();
+      const statusEl = document.getElementById("ml-predict-status");
+      try {
+        const readings = JSON.parse(document.getElementById("wifi-json-input").value);
+        const data = await apiFetch("/api/position/predict", {
+          method: "POST",
+          body: JSON.stringify({ floorId: floor.id, demo: isDemoMode, readings })
+        });
+        if (floor !== currentFloor) return;
+        statusEl.textContent = `${isDemoMode ? "[DEMO] " : ""}Predicted Point ${data.pointCode} (Matched APs: ${data.matchedApsCount}/${data.totalKnownAps})`;
+        document.getElementById("res-coords").textContent = `X: ${data.estimatedX.toFixed(2)}m, Y: ${data.estimatedY.toFixed(2)}m`;
+        document.getElementById("res-conf").textContent = `${Math.round(data.confidence * 100)}%`;
+        currentUserPos = (data.lowConfidence || data.isLowConfidence) ? null : { x: data.estimatedX, y: data.estimatedY };
+        const position = currentUserPos;
+        if (position) setTimeout(() => {
+          if (currentUserPos !== position || currentFloor !== floor) return;
+          currentUserPos = null;
+          statusEl.textContent = "Position expired. Submit a fresh scan.";
+          document.getElementById("res-coords").textContent = "--";
+          document.getElementById("res-conf").textContent = "--";
+          drawMap();
+        }, 30_000);
+        const nList = data.nearestNeighbors || [];
+        document.getElementById("res-neighbors").innerHTML = nList.length
+          ? nList.map((n, i) => `<div>${i + 1}. ${escapeHtml(n.point_code || n.pointCode)} | dist=${Number(n.distance).toFixed(2)} | w=${Number(n.weight).toFixed(2)}</div>`).join("")
+          : "No neighbor details returned.";
+        drawMap();
+      } catch (e) {
+        if (floor !== currentFloor) return;
+        statusEl.textContent = "Prediction failed: " + e.message;
+        document.getElementById("res-coords").textContent = "--";
+        document.getElementById("res-conf").textContent = "--";
+        document.getElementById("res-neighbors").textContent = e.message;
+      }
+    }
+
+    function populateOptions(select, records, label, placeholder) {
+      const selected = select.value;
+      select.replaceChildren();
+      if (placeholder !== undefined) select.add(new Option(placeholder, ""));
+      records.forEach(record => select.add(new Option(label(record), record.id)));
+      if (Array.from(select.options).some(option => option.value === selected)) select.value = selected;
+    }
+
+    const editorKinds = {
+      building: {
+        path: "/api/buildings", records: () => buildings, label: b => b.name,
+        fields: [["name", "Name"], ["address", "Address"], ["description", "Description"], ["totalFloors", "Total floors", "integer"]]
+      },
+      floor: {
+        path: "/api/floors", records: () => floors, label: f => f.floorName,
+        fields: [["floorName", "Name"], ["floorNumber", "Floor number", "integer"],
+                 ["widthMeters", "Width (m)", "number"], ["heightMeters", "Height (m)", "number"],
+                 ["gridScalePixelsPerMeter", "Scale (pixels/m)", "number"], ["mapImageUrl", "Floor plan image URL"]]
+      },
+      room: {
+        path: "/api/rooms", records: () => rooms, label: r => r.roomNumber + " ? " + r.roomName,
+        fields: [["roomNumber", "Room number"], ["roomName", "Room name"], ["roomType", "Room type"],
+                 ["centerX", "Center X", "number"], ["centerY", "Center Y", "number"],
+                 ["doorX", "Entrance X", "number"], ["doorY", "Entrance Y", "number"],
+                 ["widthMeters", "Width (m)", "number"], ["heightMeters", "Height (m)", "number"],
+                 ["description", "Description"]]
+      },
+      point: {
+        path: "/api/reference-points", records: () => refPoints, label: p => p.pointCode,
+        fields: [["pointCode", "Point code"], ["xCoordinate", "X (m)", "number"], ["yCoordinate", "Y (m)", "number"],
+                 ["description", "Description"], ["active", "Active", "checkbox"]]
+      },
+      node: {
+        path: "/api/admin/navigation/nodes", records: () => graphNodes, label: n => n.nodeCode,
+        fields: [["nodeCode", "Node code"], ["nodeType", "Node type"], ["label", "Label"],
+                 ["x", "X (m)", "number"], ["y", "Y (m)", "number"], ["associatedRoomId", "Room entrance", "room"]]
+      },
+      edge: {
+        path: "/api/admin/navigation/edges", records: () => graphEdges,
+        label: e => (graphNodes.find(n => n.id === e.sourceNodeId)?.nodeCode || e.sourceNodeId) + " ? " +
+                    (graphNodes.find(n => n.id === e.targetNodeId)?.nodeCode || e.targetNodeId),
+        fields: [["sourceNodeId", "From node", "node"], ["targetNodeId", "To node", "node"],
+                 ["distanceMeters", "Distance (m)", "number"], ["bidirectional", "Bidirectional", "checkbox"],
+                 ["accessible", "Accessible", "checkbox"]]
+      }
+    };
+
+    function recordKind() {
+      return editorKinds[document.getElementById("edit-kind").value];
+    }
+
+    function selectedRecord(kind) {
+      return kind.records().find(record => String(record.id) === document.getElementById("edit-record").value);
+    }
+
+    function renderRecordEditor() {
+      const kind = recordKind();
+      populateOptions(document.getElementById("edit-record"), kind.records(), kind.label);
+      renderRecordFields();
+    }
+
+    function renderRecordFields() {
+      const kind = recordKind();
+      const record = selectedRecord(kind);
+      const container = document.getElementById("edit-fields");
+      container.replaceChildren();
+      document.getElementById("edit-save").disabled = !record;
+      document.getElementById("edit-delete").disabled = !record;
+      if (!record) return;
+      for (const [key, title, type] of kind.fields) {
+        const label = document.createElement("label");
+        label.className = "block";
+        label.textContent = title + " ";
+        const control = document.createElement(type === "node" || type === "room" ? "select" : "input");
+        control.name = key;
+        if (type === "node" || type === "room") {
+          populateOptions(control, type === "room" ? rooms : graphNodes,
+            row => type === "room" ? row.roomNumber + " ? " + row.roomName : row.nodeCode,
+            type === "room" ? "No room" : undefined);
+        } else {
+          control.type = type === "integer" ? "number" : type || "text";
+          if (control.type === "number") {
+            control.step = type === "integer" ? "1" : "any";
+            control.required = true;
+          }
+        }
+        control.className = "bg-slate-900 border border-slate-700 rounded p-2 " +
+            (type === "checkbox" ? "" : "block w-full");
+        if (type === "checkbox") control.checked = Boolean(record[key]);
+        else control.value = record[key] ?? "";
+        label.append(control);
+        container.append(label);
+      }
+    }
+
+    async function saveRecord(event) {
+      event.preventDefault();
+      const kind = recordKind();
+      const record = selectedRecord(kind);
+      if (!record) return;
+      const payload = { ...record, demo: isDemoMode, floorId: record.floorId ?? currentFloor?.id };
+      for (const [key, , type] of kind.fields) {
+        const control = event.currentTarget.elements.namedItem(key);
+        payload[key] = type === "checkbox" ? control.checked
+          : type === "number" || type === "integer" ? control.valueAsNumber
+          : type === "node" || type === "room" ? (control.value ? Number(control.value) : null)
+          : control.value;
+      }
+      await applyRecordChange(kind, record, "PUT", payload);
+    }
+
+    async function deleteRecord() {
+      const kind = recordKind();
+      const record = selectedRecord(kind);
+      if (!record || !window.confirm("Delete " + kind.label(record) + "?")) return;
+      await applyRecordChange(kind, record, "DELETE");
+    }
+
+    async function applyRecordChange(kind, record, method, payload) {
+      try {
+        await apiFetch(kind.path + "/" + record.id,
+            { method, ...(payload ? { body: JSON.stringify(payload) } : {}) });
+        if (kind === editorKinds.building) await loadBuildings();
+        else if (kind === editorKinds.floor) await onBuildingChanged();
+        else await onFloorChanged();
+        showAlert(method === "DELETE" ? "Record deleted." : "Record saved.", "success");
+      } catch (error) {
+        showAlert(error.message, "error");
+      }
+    }
+
+    // --- ADMIN CRUD ACTIONS ---
+    async function createBuilding() {
+      try {
+        await apiFetch("/api/buildings", {
+          method: "POST",
+          body: JSON.stringify({
+            name: document.getElementById("new-bld-name").value,
+            address: document.getElementById("new-bld-addr").value,
+            totalFloors: 1,
+            demo: isDemoMode
+          })
+        });
+        showAlert("Building created.", "success");
+        await loadBuildings();
+      } catch (e) { showAlert(e.message, "error"); }
+    }
+
+    async function createFloor() {
+      const bId = document.getElementById("select-building").value;
+      try {
+        await apiFetch("/api/floors", {
+          method: "POST",
+          body: JSON.stringify({
+            buildingId: Number(bId),
+            floorNumber: Number(document.getElementById("new-flr-num").value),
+            floorName: document.getElementById("new-flr-name").value,
+            widthMeters: Number(document.getElementById("new-flr-w").value),
+            heightMeters: Number(document.getElementById("new-flr-h").value),
+            demo: isDemoMode
+          })
+        });
+        showAlert("Floor created.", "success");
+        await onBuildingChanged();
+      } catch (e) { showAlert(e.message, "error"); }
+    }
+
+    async function updateFloorDims() {
+      if (!currentFloor) return;
+      try {
+        await apiFetch(`/api/floors/${currentFloor.id}`, {
+          method: "PUT",
+          body: JSON.stringify({
+            buildingId: currentFloor.buildingId,
+            floorNumber: currentFloor.floorNumber,
+            floorName: document.getElementById("new-flr-name").value || currentFloor.floorName,
+            widthMeters: Number(document.getElementById("new-flr-w").value),
+            heightMeters: Number(document.getElementById("new-flr-h").value),
+            mapImageUrl: currentFloor.mapImageUrl,
+            gridScalePixelsPerMeter: currentFloor.gridScalePixelsPerMeter
+          })
+        });
+        showAlert("Floor dimensions updated.", "success");
+        await onBuildingChanged();
+      } catch (e) { showAlert(e.message, "error"); }
+    }
+
+    async function createRoom() {
+      if (!currentFloor) return;
+      const cx = document.getElementById("new-rm-cx").valueAsNumber;
+      const cy = document.getElementById("new-rm-cy").valueAsNumber;
+      if (![cx, cy, ...["new-rm-w", "new-rm-h", "new-rm-dx", "new-rm-dy"].map(id =>
+          document.getElementById(id).valueAsNumber)].every(Number.isFinite)) {
+        showAlert("Enter the room center, dimensions and entrance coordinates.", "error");
+        return;
+      }
+      try {
+        await apiFetch("/api/rooms", {
+          method: "POST",
+          body: JSON.stringify({
+            floorId: currentFloor.id,
+            roomNumber: document.getElementById("new-rm-num").value,
+            roomName: document.getElementById("new-rm-name").value,
+            roomType: document.getElementById("new-rm-type").value,
+            centerX: cx, centerY: cy,
+            widthMeters: document.getElementById("new-rm-w").valueAsNumber,
+            heightMeters: document.getElementById("new-rm-h").valueAsNumber,
+            doorX: document.getElementById("new-rm-dx").valueAsNumber,
+            doorY: document.getElementById("new-rm-dy").valueAsNumber,
+            demo: isDemoMode
+          })
+        });
+        showAlert("Room created.", "success");
+        await onFloorChanged();
+      } catch (e) { showAlert(e.message, "error"); }
+    }
+
+    async function createRefPoint() {
+      if (!currentFloor) return;
+      try {
+        await apiFetch("/api/reference-points", {
+          method: "POST",
+          body: JSON.stringify({
+            floorId: currentFloor.id,
+            pointCode: document.getElementById("new-rp-code").value,
+            xCoordinate: Number(document.getElementById("new-rp-x").value),
+            yCoordinate: Number(document.getElementById("new-rp-y").value),
+            active: true, demo: isDemoMode
+          })
+        });
+        showAlert("Reference point created.", "success");
+        await onFloorChanged();
+      } catch (e) { showAlert(e.message, "error"); }
+    }
+
+    async function createNode() {
+      if (!currentFloor) return;
+      const roomVal = document.getElementById("new-node-room").value;
+      try {
+        await apiFetch("/api/admin/navigation/nodes", {
+          method: "POST",
+          body: JSON.stringify({
+            floorId: currentFloor.id,
+            nodeCode: document.getElementById("new-node-code").value,
+            nodeType: document.getElementById("new-node-type").value,
+            x: Number(document.getElementById("new-node-x").value),
+            y: Number(document.getElementById("new-node-y").value),
+            label: document.getElementById("new-node-label").value,
+            associatedRoomId: roomVal ? Number(roomVal) : null,
+            demo: isDemoMode
+          })
+        });
+        showAlert("Navigation node created.", "success");
+        await onFloorChanged();
+      } catch (e) { showAlert(e.message, "error"); }
+    }
+
+    async function createEdge() {
+      try {
+        await apiFetch("/api/admin/navigation/edges", {
+          method: "POST",
+          body: JSON.stringify({
+            sourceNodeId: Number(document.getElementById("new-edge-src").value),
+            targetNodeId: Number(document.getElementById("new-edge-tgt").value),
+            distanceMeters: Number(document.getElementById("new-edge-dist").value),
+            bidirectional: true,
+            accessible: document.getElementById("new-edge-acc").checked,
+            demo: isDemoMode
+          })
+        });
+        showAlert("Navigation edge created.", "success");
+        await onFloorChanged();
+      } catch (e) { showAlert(e.message, "error"); }
+    }
+
+    async function loadModelVersions(floor, auth) {
+      const select = document.getElementById("model-versions");
+      try {
+        const models = await apiFetch("/api/ml/versions?floorId=" + floor.id);
+        if (currentFloor !== floor || authHeader !== auth) return;
+        populateOptions(select, models.map(model => ({ ...model, id: model.version })),
+          model => (model.active ? "Active ? " : "") + model.createdAt + " ? k=" + model.kNeighbors);
+      } catch {
+        if (currentFloor === floor && authHeader === auth) select.replaceChildren();
+      }
+    }
+
+    async function restoreModel() {
+      const floor = currentFloor;
+      const version = document.getElementById("model-versions").value;
+      if (!floor || !version) return;
+      try {
+        await apiFetch("/api/ml/active/" + encodeURIComponent(version) + "?floorId=" + floor.id, { method: "PUT" });
+        if (floor === currentFloor) {
+          await loadModelVersions(floor, authHeader);
+          await checkHealth();
+          showAlert("Model version activated.", "success");
+        }
+      } catch (error) {
+        showAlert(error.message, "error");
+      }
+    }
+
+    async function retrainModel() {
+      if (!currentFloor) { showAlert("Select a floor first.", "error"); return; }
+      const floor = currentFloor;
+      const btn = document.getElementById("btn-retrain");
+      btn.disabled = true;
+      try {
+        const res = await apiFetch("/api/ml/train", {
+          method: "POST",
+          body: JSON.stringify({
+            floorId: floor.id,
+            demo: isDemoMode,
+            kNeighbors: Number(document.getElementById("train-k").value),
+            testSize: 0.2,
+            useDefaultDataset: isDemoMode
+          })
+        });
+        showAlert("Model trained via Spring Boot! " + JSON.stringify(res.metrics || {}), "success");
+        if (floor === currentFloor) await loadModelVersions(floor, authHeader);
+        await checkHealth();
+      } catch (e) {
+        showAlert("Training failed: " + e.message, "error");
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function verifySession(id) {
+      try { await apiFetch(`/api/fingerprints/sessions/${id}/verify`, { method: "POST" }); loadAdminExtras(); }
+      catch (e) { showAlert(e.message, "error"); }
+    }
+
+    async function rejectSession(id) {
+      try { await apiFetch(`/api/fingerprints/sessions/${id}/reject`, { method: "POST" }); loadAdminExtras(); }
+      catch (e) { showAlert(e.message, "error"); }
+    }
+
+    async function reviewFeedback(id, action) {
+      try { await apiFetch(`/api/position/feedback/${id}/${action}`, { method: "POST" }); loadAdminExtras(); }
+      catch (e) { showAlert(e.message, "error"); }
+    }
+
+    // --- CANVAS RENDERING ---
+    const canvas = document.getElementById("mapCanvas");
+    const ctx = canvas.getContext("2d");
+
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      canvas.width = rect.width || 800;
+      canvas.height = rect.height || 480;
+      drawMap();
+    }
+    window.addEventListener("resize", resizeCanvas);
+
+    function getMapScale() {
+      const fw = currentFloor ? currentFloor.widthMeters : 60;
+      const fh = currentFloor ? currentFloor.heightMeters : 40;
+      const scale = Math.min((canvas.width - 60) / fw, (canvas.height - 60) / fh);
+      return { fw, fh, scale, ox: (canvas.width - fw * scale) / 2, oy: (canvas.height - fh * scale) / 2 };
+    }
+
+    function drawMap() {
+      if (!canvas.width) return;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const { fw, fh, scale, ox, oy } = getMapScale();
+      const tx = x => ox + x * scale;
+      const ty = y => oy + y * scale;
+
+      ctx.fillStyle = "#090d16";
+      ctx.fillRect(tx(0), ty(0), fw * scale, fh * scale);
+      ctx.strokeStyle = "#334155";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(tx(0), ty(0), fw * scale, fh * scale);
+
+      // Rooms
+      rooms.forEach(r => {
+        const rx = tx(r.centerX - r.widthMeters / 2);
+        const ry = ty(r.centerY - r.heightMeters / 2);
+        const rw = r.widthMeters * scale;
+        const rh = r.heightMeters * scale;
+        ctx.fillStyle = "#1e293b";
+        ctx.fillRect(rx, ry, rw, rh);
+        ctx.strokeStyle = "#475569";
+        ctx.strokeRect(rx, ry, rw, rh);
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "bold 11px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(r.roomName, rx + rw / 2, ry + rh / 2);
+      });
+
+      // Edges & Nodes
+      if (document.getElementById("toggle-nodes").checked) {
+        const nodeMap = Object.fromEntries(graphNodes.map(n => [n.id, n]));
+        ctx.strokeStyle = "#4f46e5";
+        ctx.lineWidth = 2;
+        graphEdges.forEach(e => {
+          const s = nodeMap[e.sourceNodeId], t = nodeMap[e.targetNodeId];
+          if (s && t) {
+            ctx.beginPath(); ctx.moveTo(tx(s.x), ty(s.y)); ctx.lineTo(tx(t.x), ty(t.y)); ctx.stroke();
+          }
+        });
+        graphNodes.forEach(n => {
+          ctx.fillStyle = "#818cf8";
+          ctx.beginPath(); ctx.arc(tx(n.x), ty(n.y), 4, 0, Math.PI * 2); ctx.fill();
+        });
+      }
+
+      // Reference Points
+      if (document.getElementById("toggle-fps").checked) {
+        refPoints.forEach(p => {
+          ctx.fillStyle = "#10b981";
+          ctx.beginPath(); ctx.arc(tx(p.xCoordinate), ty(p.yCoordinate), 4, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#6ee7b7";
+          ctx.font = "10px monospace";
+          ctx.fillText(p.pointCode, tx(p.xCoordinate) + 6, ty(p.yCoordinate) - 4);
+        });
+      }
+
+      // Active Route
+      if (currentPath.length > 1) {
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        currentPath.forEach((pt, idx) => idx === 0 ? ctx.moveTo(tx(pt.x), ty(pt.y)) : ctx.lineTo(tx(pt.x), ty(pt.y)));
+        ctx.stroke();
+      }
+
+      if (currentUserPos) {
+        ctx.fillStyle = "#3b82f6";
+        ctx.beginPath(); ctx.arc(tx(currentUserPos.x), ty(currentUserPos.y), 7, 0, Math.PI * 2); ctx.fill();
+      }
+      if (currentDestPos) {
+        ctx.fillStyle = "#f43f5e";
+        ctx.beginPath(); ctx.arc(tx(currentDestPos.x), ty(currentDestPos.y), 7, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    canvas.addEventListener("click", ev => {
+      const rect = canvas.getBoundingClientRect();
+      const { fw, fh, scale, ox, oy } = getMapScale();
+      const xm = Math.max(0, Math.min(fw, (ev.clientX - rect.left - ox) / scale)).toFixed(1);
+      const ym = Math.max(0, Math.min(fh, (ev.clientY - rect.top - oy) / scale)).toFixed(1);
+      document.getElementById("canvas-coords-hint").textContent = `Clicked: (X: ${xm}m, Y: ${ym}m) — copied to Room/Node/RP forms`;
+      ["new-rm-cx", "new-rp-x", "new-node-x"].forEach(id => { const el = document.getElementById(id); if (el) el.value = xm; });
+      ["new-rm-cy", "new-rp-y", "new-node-y"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ym; });
+    });
+
+    window.onload = async () => {
+      if (authUsername) document.getElementById("auth-label").textContent = authUsername;
+      resizeCanvas();
+      await loadBuildings(true);
+      await checkHealth();
+    };
+  </script>
+</body>
+</html>

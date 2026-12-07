@@ -1,0 +1,60 @@
+# Build artifacts
+target/
+build/
+app/build/
+.gradle/
+*.apk
+*.zip
+
+# Local database and machine-specific SDK settings
+/springboot-backend/data/
+/android-app/local.properties
+
+# IDE configs
+.idea/
+*.iml
+.vscode/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Large binaries / tools
+.tools/
+
+/ml-service/models/scoped/
+
+/.runtime/
+/ml-service/.venv/
+/.env.local.ps1
+
+# Local environments and generated artifacts
+venv/
+.venv/
+*.aab
+*.log
+*.tmp
+*.bak
+*.jks
+*.keystore
+*.p12
+*.pem
+.env
+.env.*
+!.env.example
+!/env.example.ps1
+*.local.ps1
+local.properties
+*.dump
+*.sqlite*
+*.mv.db
+*.trace.db
+node_modules/
+
+# Keep distribution assets and synthetic demo data; exclude actual measurements
+/ml-service/models/
+/ml-service/data/*
+!/ml-service/data/fingerprints_demo.csv
+/android-app/app/src/test/resources/indoornav-pdr-*.json
+/presentation/
